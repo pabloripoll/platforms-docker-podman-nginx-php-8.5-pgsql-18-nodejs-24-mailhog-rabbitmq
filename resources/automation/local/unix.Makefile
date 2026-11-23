@@ -406,6 +406,65 @@ broker-destroy: ## destroys completely the container with its data
 	fi
 
 # -------------------------------------------------------------------------------------------------
+#  AI Agent Service
+# -------------------------------------------------------------------------------------------------
+.PHONY: agent-hostcheck agent-info agent-set agent-create agent-network agent-ssh agent-start agent-stop agent-destroy
+
+agent-hostcheck: ## shows this project ports availability on local machine for api agent container
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) port-check
+
+agent-info: ## shows the api agent ENGINE related information
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) info
+
+agent-set: ## sets the api agent enviroment file to build the container
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) env-set
+
+agent-build: ## builds and ensures changes in the ENGINEfile, build steps, or copied-in files are applied
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) build
+
+agent-create: ## starts up or creates the container for running in detached mode
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) up
+
+agent-ssh: ## enters the api agent container shell
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) ssh
+
+agent-start: ## starts the api agent container running
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) start
+
+agent-stop: ## stops the api agent container but its assets will not be destroyed
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) stop
+
+agent-restart: ## restarts the running api agent container
+	cd ./platforms/$(AGENT_PLTF) && $(MAKE) restart
+
+agent-down: ## stops and removes the container, network and volume established
+	@echo ${C_RED}"Attention!"${C_END};
+	@echo ${C_YEL}"You're about to stop and remove the "${C_BLU}"$(AGENT_PLTF)"${C_END}" container with its network and volume."${C_END};
+	@echo -n ${C_RED}"Are you sure to proceed? "${C_END}"[y/n]: " && read response && if [ $${response:-'n'} != 'y' ]; then \
+        echo ${C_GRN}"K.O.! $(AGENT_CAAS) container continues with its latest status."${C_END}; \
+    else \
+		cd ./platforms/$(AGENT_PLTF) && $(MAKE) clear; \
+		echo ${C_GRN}"O.K.! $(AGENT_CAAS) container has been down and cleared."${C_END}; \
+	fi
+
+agent-destroy: ## destroys completely the container with its data
+	@echo ${C_RED}"Attention!"${C_END};
+	@echo ${C_YEL}"You're about to remove the "${C_BLU}"$(AGENT_PLTF)"${C_END}" container and delete its image resource."${C_END};
+	@echo -n ${C_RED}"Are you sure to proceed? "${C_END}"[y/n]: " && read response && if [ $${response:-'n'} != 'y' ]; then \
+        echo ${C_GRN}"O.K.! $(AGENT_CAAS) container continues with its latest status."${C_END}; \
+    else \
+		cd ./platforms/$(AGENT_PLTF) && $(MAKE) clear destroy; \
+		echo ${C_GRN}"O.K.! $(AGENT_CAAS) container has been down and cleared."${C_END}; \
+		echo -n ${C_YEL}"Do you want to clear $(ENGINE) cache? "${C_END}"[y/n]: " && read response && if [ $${response:-'n'} != 'y' ]; then \
+			echo ${C_YEL}"The following command is delegated to be executed by user:"${C_END}; \
+			echo "$$ $(ENGINE_COMMAND) system prune"; \
+		else \
+			$(ENGINE_COMMAND) system prune -f; \
+			echo ${C_GRN}"O.K.! $(ENGINE) cache has been cleared up."${C_END}; \
+		fi \
+	fi
+
+# -------------------------------------------------------------------------------------------------
 #  Repository Helper
 # -------------------------------------------------------------------------------------------------
 .PHONY: repo-flush repo-commit

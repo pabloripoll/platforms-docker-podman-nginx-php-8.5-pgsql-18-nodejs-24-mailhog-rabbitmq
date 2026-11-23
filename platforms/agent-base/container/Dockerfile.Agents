@@ -1,0 +1,86 @@
+FROM debian:trixie
+
+# Build arguments from docker-compose.yml
+ARG UID
+ARG GID
+ARG USER
+ARG GROUP
+ARG AGENT
+ARG AGENT_SECRET
+ARG PYTHON_REQUIRED
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8
+
+# Core tooling & fast search (ripgrep is critical for CLI coding agents)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bash \
+        ca-certificates \
+        curl \
+        git \
+        jq \
+        less \
+        make \
+        openssh-client \
+        procps \
+        ripgrep \
+        unzip \
+        vim-tiny \
+        wget \
+    && if [ "${PYTHON_REQUIRED}" = "true" ] || [ "${AGENT}" = "aider" ] || [ "${AGENT}" = "gemini" ]; then \
+        apt-get install -y --no-install-recommends python3 python3-pip python3-venv; \
+    fi \
+    && rm -rf /var/lib/apt/lists/*
+
+# Prevent Git ownership errors on bind-mounted host folders
+RUN git config --system --add safe.directory '*' \
+    && git config --system user.name "AI Agent" \
+    && git config --system user.email "${AGENT}@container"
+
+# Create non-root group & user matching your Compose UID/GID/USER/GROUP
+RUN groupadd --gid "${GID}" "${GROUP}" \
+    && useradd --uid "${UID}" --gid "${GID}" -m -s /bin/bash "${USER}" \
+    && mkdir -p "/home/${USER}/project-business" "/home/${USER}/agent-context" \
+    && chown -R "${USER}:${GROUP}" "/home/${USER}"
+
+# Copy entrypoint script and make it executable
+COPY --chmod=755 bin/entrypoint.sh /usr/local/bin/entrypoint.sh
+
+# Switch to non-root user so CLI installers put binaries cleanly in ~/.local/bin
+USER ${USER}
+
+ENV USER=${USER} \
+    HOME=/home/${USER} \
+    PATH="/home/${USER}/.local/bin:${PATH}"
+
+# Set your landing directory workspace
+WORKDIR /home/${USER}/agent-context
+
+# Install the chosen CLI agent
+RUN set -e; \
+    mkdir -p "${HOME}/.local/bin" "${HOME}/.claude" "${HOME}/.config"; \
+    echo "Installing AI agent: ${AGENT}"; \
+    case "${AGENT}" in \
+        "claude") \
+            curl -fsSL https://claude.ai/install.sh | bash \
+            ;; \
+        "copilot") \
+            PREFIX="${HOME}/.local" curl -fsSL https://gh.io | bash \
+            ;; \
+        "cursor") \
+            curl -fsSL https://cursor.com | bash \
+            ;; \
+        "aider"|"gemini") \
+            python3 -m pip install --user --no-cache-dir --break-system-packages aider-chat \
+            ;; \
+        *) \
+            echo "Error: Invalid AGENT '${AGENT}'. Read the documentation and choose the agent from list of agents." >&2; \
+            exit 1 \
+            ;; \
+    esac
+
+# Keep container alive in the background so you can attach sessions via `docker exec`
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+CMD ["sleep", "infinity"]

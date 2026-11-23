@@ -1,0 +1,36 @@
+services:
+
+  ai-agent:
+    env_file:
+      - path: ./.env
+        required: true
+    image: ${COMPOSE_IMGK}
+    pull_policy: never
+    build:
+      context: ./
+      dockerfile: Dockerfile
+      args:
+        - UID=1000
+        - GID=1000
+        - USER=${COMPOSE_USER}
+        - GROUP=${COMPOSE_GROUP}
+        - AGENT=${COMPOSE_AGENT}
+        - AGENT_SECRET=${COMPOSE_AGENT_SECRET}
+        - PYTHON_REQUIRED=${COMPOSE_PYTHON_REQUIRED:-false}
+    container_name: ${COMPOSE_CAAS}
+    volumes:
+      # Bind Mount 1: Core application engine and business logic (kept pristine & clean of AI clutter)
+      - type: bind
+        source: ${COMPOSE_BUSINESS}
+        target: /home/${COMPOSE_USER}/project-business
+      # Bind Mount 2: AI playground assistance & orchestration context (isolated sandbox tasks or schemas)
+      - type: bind
+        source: ${COMPOSE_CONTEXT}
+        target: /home/${COMPOSE_USER}/agent-context
+    deploy:
+      resources:
+        limits:
+          cpus: ${COMPOSE_CPUS}
+          memory: ${COMPOSE_MEMO}
+    tty: true
+    restart: unless-stopped
