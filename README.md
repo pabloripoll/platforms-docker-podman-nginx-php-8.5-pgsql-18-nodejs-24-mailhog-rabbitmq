@@ -19,6 +19,7 @@
 - Database: [POSTGRESQL 18+](./platforms/pgsql-18/README.md)
 - Mail Sandbox: [MAILHOG 1+](./platforms/mailhog-1/README.md)
 - Message Broker: [RABBITMQ 4+](./platforms/rabbitmq-4/README.md)
+- AI Agent/Assistant: [DEBIAN TRIXIE](./platforms/agent-base/README.md)
 <br>
 
 ## Index Of Content
@@ -28,8 +29,8 @@
 - [Containers Networking](#container-networking)
 - [Platforms Setup](#platforms-setup)
 - [Platforms Startup](#platforms-startup)
-- [Use this Platform Repository for your own projects](#platforms-usage-for-projects)
 - [Platforms for Projects with AI Support](#platforms-for-projects-with-ai-support)
+- [Use this Platform Repository for your own projects](#platforms-usage-for-projects)
 <br><br>
 
 
@@ -250,97 +251,108 @@ $ podman machine start
 
 Create the root `./.env` file from the [./.env.example](./.env.example) and follow its description to configure the platforms required environment variables.
 
-Also create the root `./Makefile` file from [./resources/automation/local/unix.Makefile](./resources/automation/local/unix.Makefile) if you are using Linux/macOS/WSL2, or [./resources/automation/local/win.Makefile](./resources/automation/local/win.Makefile) if your are using Windows, so it will be easy to manage the platforms from one location in the project.
+Also create the root `./Makefile` file from [./resources/automation/local/unix.Makefile](./resources/automation/local/unix.Makefile) if you are using Linux/macOS/WSL2, or [./resources/automation/local/win.Makefile](./resources/automation/local/win.Makefile) if your are using Windows. This is the easiest and most stress-free way to manage all platforms from a single location using short, memorable commands.
 
-Also there is [./resources/automation/local/Makefile.child](./resources/automation/local/Makefile.child) to add to your service repository so you will be able to from from that directory.
+Also there is [./resources/automation/local/Makefile.child](./resources/automation/local/Makefile.child) to add into your service repository directory to run commands directly from that location.
 
-Each recipe from this root `Makefile` has its own action description and can be read to remember on terminal by executing `make help` command to see them all. This streamlines the workflow for managing containers with mnemonic recipe names, avoiding the effort of remembering and typing each bash command line:
+Each recipe in this root `Makefile` includes its own description. You can run `make help` in the terminal to view them all. This streamlines your workflow by using mnemonic recipe names to manage containers, saving you the effort of remembering and typing long bash commands:
 ```bash
 $ make help
 ```
 
 ⚠️ **Important Setup Requirement:** Core platform components require independent configuration prior to initialization. Ensure you review the specific setup guidance in each sub-directory's `README.md` before starting up the container orchestration layer.
 
-Once variables are set, each Docker platform container environment variables can be set by GNU Make recipes placed in the root of this repository:
+**Remember**: *the `./api-rest` and `./application` directory name is custimizable for binding between the container and local machine.*
 
-- Setup the website application container
-  ```bash
-  $ make webapp-set
-  ```
-  **Remember**: *the `./application` directory name is custimizable for binding between the container and local machine.*
+Once variables are set, each container platform has its own environment variables that must be set, by each services recipe *(or manually if you're not using GNU Make)*:
+<br><br>
 
-- Setup the API container
-  ```bash
-  $ make api-set
-  ```
-  **Remember**: *the `./api-rest` directory name is custimizable for binding between the container and local machine.*
 
-- Setup the database container
-  ```bash
-  $ make db-set
-  ```
+## <a id="platforms-for-projects-with-ai-support"></a>Platforms for Projects with AI Support
 
-- Setup the mail service container
-  ```bash
-  $ make mailer-set
-  ```
+### AI Sandbox Architecture
 
-- Setup the message broker service container
-  ```bash
-  $ make broker-set
-  ```
-<br>
+This repository uses a containerized environment (Docker/Podman) to run AI agents and assistance frameworks, rather than executing them directly on your local host machine.
 
-## <a id="platforms-startup"></a>Platforms Startup
+### Why Containerize AI Agents/Assistants?
 
-- Create and startup the website application container
-  ```bash
-  $ make webapp-create
-  ```
-  You can test the container by visiting localhost + assigned port
-<br>
+Running AI agents *(Claude, Gemini, Copilot)* inside isolated containers provides major security, operational, and architectural advantages over a raw local installation:
 
-- Create and startup the API container
-  ```bash
-  $ make api-create
-  ```
-  You can test the container by visiting localhost + assigned port
-<br>
+- **Security & Blast Radius Control**: AI agents with code-execution or tool-use capabilities can accidentally run destructive commands, mutate system files, or introduce security vulnerabilities. Containers ensure the agent operates inside a strict sandbox, completely isolated from your host operating system and sensitive local data.
 
-- Create and startup the database container
-  ```bash
-  $ make db-create
-  ```
-<br>
+- **Network & Data Isolation**: Outbound connections can be tightly restricted. For example, the ai-claude platform can be routed through a dedicated network interface, while the mail-sandbox prevents the agent from accidentally blasting real emails to your contacts during an automation run.
 
-- Create and startup the mail service container
-  ```bash
-  $ make mailer-create
-  ```
-<br>
+- **Elimination of "It Works on My Machine"**: AI frameworks *(especially Python-based tools like LangChain, CrewAI, or LlamaIndex)* rely on complex system-level dependencies, specific C-libraries, and strict Python versions. Packaging them inside platforms/ guarantees identical behavior across macOS, Linux, and Windows.
 
-- Create and startup the message broker service container
-  ```bash
-  $ make broker-create
-  ```
-<br>
+- **State & Memory Disposability**: If an AI agent corrupts its local vector database, overflows its cache, or gets stuck in a recursive loop, you can instantly tear down the container and spin up a clean slate in seconds without leaving junk files on your hard drive.
 
-Remember to use `make help` command to see all available receipes, so you can execute multiple platforms recipes at once as the following example:
-```bash
-$ yes | make webapp-destroy api-destroy db-destroy mailer-destroy broker-destroy
+### Why Decoupling the AI Agents/Assistants Layer?
+
+Instead of mixing AI prompt files, IDE configurations, and security credentials directly inside your application runtime directory, this architecture structurally isolates them.
+
+• **Zero Production Payload Pollution**: Keeping your orchestration or prompt files (like `.cursorrules`, MCP server configs, or onboarding templates) out of `./services/api-rest` ensures that your production builds, CI/CD artifacts, and vendor dependencies stay completely lightweight. Your production environment never pulls in development-only AI assets.
+
+• **Strict Token & Security Boundaries**: AI tools often require custom environment variables or third-party bridge configurations. Isolating these configurations within an independent `*-ai` repository folder prevents secrets from accidentally leaking into your public application codebase or committing local token contexts into production Git histories.
+
+• **Parallel Automation & Execution**: By mapping the `*-ai` directory to a dedicated, independent path inside the container environment, you can run isolated background workers, testing frameworks, or automated linting agents alongside your main API application loop without causing namespace collisions or file-lock issues.
+
+### Agent Repository Structure
+
+```sh
+.
+├── platforms             # Docker/Podman infrastructure & network configurations
+│   ├── agent-base        # Base container boilerplate (explicitly un-ignored in git)
+│   ├── mail-sandbox      # Trapped SMTP server to safely test AI-generated emails
+│   ├── front-end         # Web UI server container
+│   ├── back-end          # Application server container
+│   ├── database          # Relational/NoSQL data storage
+│   └── broker            # Event broker/message queue for agent communication
+├── resources             # Local assets and volume mounts (git-ignored)
+│   ├── automation        # AI task scripts and prompt templates
+│   ├── databases         # Local database persistent volumes
+│   └── docs              # Reference documentation for RAG (Retrieval-Augmented Generation)
+└── services              # Source code repositories
+    ├── api-rest          # Core Back-end API framework
+    ├── api-rest-ai       # Back-end AI services (RAG pipelines, embeddings, LLM orchestration)
+    ├── application       # Core Front-end UI framework
+    └── application-ai    # Front-end UI components tailored for AI interaction (chat-bots, streaming)
 ```
 
-Execute the Docker/Podman command to see the containers that are up and running.
-```bash
-$ sudo docker ps
-```
+💡 **Architectural Flexibility**: By default, this setup orchestrates agents in isolated containers for scalability. However, via the .env and Makefile configuration, you can dynamically adjust your build to bind all back-end/front-end services directly into a single monolithic agent container for lightweight local testing.
 
-If someone has failed, from the list you can see the the container logs to review the possible issue with it. E.g.:
-```bash
-$ make api-info # displays container information
+### Core Infrastructure Pillars
 
-$ sudo docker logs [container-name]
-```
+1. **Isolated Execution**
+    - Instead of installing heavy runtimes locally, use the configurations inside `./platforms/` to orchestrate your stack. The AI agents connect safely to the database and broker inside a closed virtual network, mimicking production environments exactly.
+
+2. **Guardrailed Testing**
+    - When testing AI-driven automations *(like automated customer support or report delivery)*, all mail traffic is intercepted by mail-sandbox. This guarantees no AI-generated test emails ever leak to real-world clients during development.
+
+3. **Separation of Concerns**
+    - The repository explicitly decouples standard business logic from AI experimental code:
+        - `./services/*-ai` suffixes handle non-deterministic LLM operations, vector search, and token management.
+        - Standard directories handle reliable, predictable business data and application rendering.
+
+### Why this Architecture is an Improvement
+
+Transitioning from scattered application directories to a unified `./services/` workspace scales your environment beautifully. Introducing explicit `*-ai` specialized directories provides a forward-thinking setup for modern Platform Engineering, optimizing context boundaries for automated tooling.
+
+• **Cleaner Namespace (Logical Grouping)**: Moving services like `./services/api-rest` under a unified workspace declutters the root directory. It cleanly isolates core business logic from underlying infrastructure configuration (`/platforms`, `/resources`).
+
+• **Context Isolation for AI Tools**: Storing prompt templates, agent configurations, context maps, or synthetic testing data inside dedicated `*-ai` folders prevents cluttering the main application codebases. Modern AI coding agents work best when given scoped context; this layout strictly enforces that operational boundary.
+
+• **Safer Git/Detached Repo Tracking**: If you use the Git Detached Repository approach for your application services, keeping those external repositories isolated inside `./services/` prevents main-repo tracking pollution even more reliably.
+
+### What goes inside the `/services/*-ai` directories?
+
+To maximize the value of this boilerplate, populate the `./services/api-rest-ai/` and `./services/application-ai/` directories with standardized developer-agent configurations:
+
+- **`.cursorrules`, `copilot-instructions.md` or `CLAUDE.md`**: Pre-baked instructions telling AI agents exactly how to format code, write tests, or use your specific architecture guidelines.
+    - Alternatively, if you want to include the universal cross-tool standard that Claude Code also supports, you can mention AGENTS.md
+
+- **`prompts/`**: Shared prompt templates for common onboarding tasks (e.g., how to add a new database migration, how to create a new API endpoint).
+
+- **`mcp-configs/`**: Configuration schemas if you use Model Context Protocol (MCP) servers to bridge your IDE with external developer tools.
 <br><br>
 
 
@@ -350,6 +362,14 @@ Repository directories structure overview
 ```sh
 .
 ├── platforms/                              # infrastructure platforms
+│   ├── agent-base/
+│   │   ├── docker/
+│   │   │   ├── config
+│   │   │   ├── .env
+│   │   │   ├── docker-compose.yml
+│   │   │   └── Dockerfile
+│   │   └── Makefile
+│   │
 │   ├── nginx-nodejs-24/
 │   │   ├── docker/
 │   │   │   ├── config
@@ -390,8 +410,9 @@ Repository directories structure overview
 ├── resources
 │   ├── automation/
 │   │   ├── local/
-│   │   │   ├── Makefile                    # this is the main makefile that goes in the root of this repository
-│   │   │   └── Makefile.child              # this goes inside ./services/[service-directory]
+│   │   │   ├── Makefile.child              # this goes inside ./services/[service-directory]
+│   │   │   ├── unix.Makefile               # this is the main makefile for unix like systems that goes in the root of this repository
+│   │   │   └── win.Makefile                # this is the main makefile windows systems that goes in the root of this repository
 │   │   └── remote/                         # this directory is intended for store remote instance makefile, bash scripts, etc.
 │   │       └── ...
 │   ├── databases/                          # database init or backup scheme
@@ -505,141 +526,6 @@ To reuse any of the `./services` directory to install your desired repository in
 > **Note**: After new project cloned inside `./services/api-rest`, consider adding `./services/api-rest/.gitkeep` in it to prevent accidental tracking *(especially for detached repository)*.
 
 <br>
-
-
-## <a id="platforms-for-projects-with-ai-support"></a>Platforms for Projects with AI Support
-
-### AI Sandbox Architecture
-
-This repository uses a containerized environment (Docker/Podman) to run AI agents and assistance frameworks, rather than executing them directly on your local host machine.
-
-### Why Containerize AI Agents?
-
-Running AI agents *(Claude, Gemini, Copilot)* inside isolated containers provides major security, operational, and architectural advantages over a raw local installation:
-
-- **Security & Blast Radius Control**: AI agents with code-execution or tool-use capabilities can accidentally run destructive commands, mutate system files, or introduce security vulnerabilities. Containers ensure the agent operates inside a strict sandbox, completely isolated from your host operating system and sensitive local data.
-
-- **Network & Data Isolation**: Outbound connections can be tightly restricted. For example, the ai-claude platform can be routed through a dedicated network interface, while the mail-sandbox prevents the agent from accidentally blasting real emails to your contacts during an automation run.
-
-- **Elimination of "It Works on My Machine"**: AI frameworks *(especially Python-based tools like LangChain, CrewAI, or LlamaIndex)* rely on complex system-level dependencies, specific C-libraries, and strict Python versions. Packaging them inside platforms/ guarantees identical behavior across macOS, Linux, and Windows.
-
-- **State & Memory Disposability**: If an AI agent corrupts its local vector database, overflows its cache, or gets stuck in a recursive loop, you can instantly tear down the container and spin up a clean slate in seconds without leaving junk files on your hard drive.
-
-### Repository Structure
-
-```sh
-.
-├── platforms             # Docker/Podman infrastructure & network configurations
-│   ├── agent-api         # Example target: Git-ignored workspace for an API service agent
-│   ├── agent-web         # Example target: Git-ignored workspace for a UI/Web application agent
-│   ├── agent-base        # Base container boilerplate (explicitly un-ignored in git)
-│   ├── mail-sandbox      # Trapped SMTP server to safely test AI-generated emails
-│   ├── front-end         # Web UI server container
-│   ├── back-end          # Application server container
-│   ├── database          # Relational/NoSQL data storage
-│   └── broker            # Event broker/message queue for agent communication
-├── resources             # Local assets and volume mounts (git-ignored)
-│   ├── automation        # AI task scripts and prompt templates
-│   ├── databases         # Local database persistent volumes
-│   └── docs              # Reference documentation for RAG (Retrieval-Augmented Generation)
-└── services              # Source code repositories
-    ├── api-rest          # Core Back-end API framework
-    ├── api-rest-ai       # Back-end AI services (RAG pipelines, embeddings, LLM orchestration)
-    ├── application       # Core Front-end UI framework
-    └── application-ai    # Front-end UI components tailored for AI interaction (chat-bots, streaming)
-```
-
-💡 **Architectural Flexibility**: By default, this setup orchestrates agents in isolated containers for scalability. However, via the .env and Makefile configuration, you can dynamically adjust your build to bind all back-end/front-end services directly into a single monolithic agent container for lightweight local testing.
-
-### Core Infrastructure Pillars
-
-1. **Isolated Execution**
-    - Instead of installing heavy runtimes locally, use the configurations inside `./platforms/` to orchestrate your stack. The AI agents connect safely to the database and broker inside a closed virtual network, mimicking production environments exactly.
-
-2. **Guardrailed Testing**
-    - When testing AI-driven automations *(like automated customer support or report delivery)*, all mail traffic is intercepted by mail-sandbox. This guarantees no AI-generated test emails ever leak to real-world clients during development.
-
-3. **Separation of Concerns**
-    - The repository explicitly decouples standard business logic from AI experimental code:
-        - `./services/*-ai` suffixes handle non-deterministic LLM operations, vector search, and token management.
-        - Standard directories handle reliable, predictable business data and application rendering.
-
-### Why this Architecture is an Improvement
-
-Transitioning from scattered application directories to a unified `./services/` workspace scales your environment beautifully. Introducing explicit `*-ai` specialized directories provides a forward-thinking setup for modern Platform Engineering, optimizing context boundaries for automated tooling.
-
-• **Cleaner Namespace (Logical Grouping)**: Moving services like `./services/api-rest` under a unified workspace declutters the root directory. It cleanly isolates core business logic from underlying infrastructure configuration (`/platforms`, `/resources`).
-
-• **Context Isolation for AI Tools**: Storing prompt templates, agent configurations, context maps, or synthetic testing data inside dedicated `*-ai` folders prevents cluttering the main application codebases. Modern AI coding agents work best when given scoped context; this layout strictly enforces that operational boundary.
-
-• **Safer Git/Detached Repo Tracking**: If you use the Git Detached Repository approach for your application services, keeping those external repositories isolated inside `./services/` prevents main-repo tracking pollution even more reliably.
-
-### What goes inside the `/services/*-ai` directories?
-
-To maximize the value of this boilerplate, populate the `./services/api-rest-ai/` and `./services/website-ai/` directories with standardized developer-agent configurations:
-
-- **`.cursorrules`, `copilot-instructions.md` or `CLAUDE.md`**: Pre-baked instructions telling AI agents exactly how to format code, write tests, or use your specific architecture guidelines.
-    - Alternatively, if you want to include the universal cross-tool standard that Claude Code also supports, you can mention AGENTS.md
-
-- **`prompts/`**: Shared prompt templates for common onboarding tasks (e.g., how to add a new database migration, how to create a new API endpoint).
-
-- **`mcp-configs/`**: Configuration schemas if you use Model Context Protocol (MCP) servers to bridge your IDE with external developer tools.
-
-### Service Volume Mapping & Multi-Engine Behavior
-
-The underlying Docker or Podman Compose engine can bind multiple local directories into a single container by declaring separate entries under the `volumes` key. This allows you to mount application source code and AI context directories exactly where they are needed.
-
-#### Docker Compose Configuration
-
-You can map multiple local folders to distinct destination paths within the same container:
-```yaml
-services:
-  api-rest-ai:
-    image: nginx:alpine
-    volumes:
-      # Bind Mount 1: Core application business logic
-      - ./services/api-rest:~/api-rest
-      # Bind Mount 2: Isolated AI assistance schemas
-      - ./services/api-rest-ai:~/ai-context
-```
-
-> ⚠️ **Note**: You cannot bind mount two different local directories onto the exact same destination path inside the container simultaneously. The subsequent mount will overwrite or obscure the previous one.
-
-#### Multi-Engine Compatibility: Podman Setup
-
-Podman natively supports this structure. You can run the exact same `docker-compose.yml` configuration using two common workflows:
-
-1. **Podman Compose (`podman-compose`)**: A Python-based utility that natively reads your Compose blueprints and recreates the environment using Podman commands.
-
-2. **Native Docker Compose v2**: Modern versions of Podman (3.0+) provide a local UNIX socket that allows the official `docker compose` binary to communicate directly with the Podman backend instead of a Docker daemon.
-
-#### The Podman Gotcha: SELinux Permissions
-
-If you are running Podman on an enterprise Linux distribution (such as RHEL, Fedora, or CentOS) with SELinux enabled, you will likely encounter a `Permission Denied` error inside the container when it tries to read the host directories.
-
-To fix this, append the **`:Z`** or **`:z`** flag to your volume definitions so Podman automatically adjusts the host file security contexts:
-```yaml
-services:
-  api-rest-ai:
-    image: nginx:alpine
-    volumes:
-      # ':Z' configures a private, unshared label exclusive to this container
-      - ./services/api-rest:~/api-rest:Z
-      # ':z' configures a shared label if multiple containers require access
-      - ./services/api-rest-ai:~/ai-context:z
-```
-
-### Why Decouple the AI Assistance Layer?
-
-Instead of mixing AI prompt files, IDE configurations, and security credentials directly inside your application runtime directory, this architecture structurally isolates them.
-
-• **Zero Production Payload Pollution**: Keeping your orchestration or prompt files (like `.cursorrules`, MCP server configs, or onboarding templates) out of `./services/api-rest` ensures that your production builds, CI/CD artifacts, and vendor dependencies stay completely lightweight. Your production environment never pulls in development-only AI assets.
-
-• **Strict Token & Security Boundaries**: AI tools often require custom environment variables or third-party bridge configurations. Isolating these configurations within an independent `*-ai` repository folder prevents secrets from accidentally leaking into your public application codebase or committing local token contexts into production Git histories.
-
-• **Parallel Automation & Execution**: By mapping the `*-ai` directory to a dedicated, independent path inside the container environment, you can run isolated background workers, testing frameworks, or automated linting agents alongside your main API application loop without causing namespace collisions or file-lock issues.
-<br><br>
-
 
 ## Contributing
 
