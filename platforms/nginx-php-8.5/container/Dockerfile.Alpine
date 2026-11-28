@@ -34,6 +34,9 @@ RUN apk add --no-cache \
   ## Process Control System
   supervisor
 
+# Apply the clean terminal prompt system-wide for Alpine / BusyBox sh
+RUN echo 'export PS1="\w\$ "' >> /etc/profile
+
 ## PHP and modules required
 RUN apk add --no-cache \
   php85 \

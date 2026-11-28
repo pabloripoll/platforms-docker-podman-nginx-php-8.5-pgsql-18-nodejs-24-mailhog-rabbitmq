@@ -26,9 +26,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     sudo \
     && rm -rf /var/lib/apt/lists/*
 
-# Force bash as the absolute default shell for your custom user context
-ENV SHELL=/bin/bash
-
 # Create user and group (Safely handling already existing UIDs/GIDs)
 RUN if getent group ${GID} >/dev/null; then \
         # If GID exists, rename it to your custom group name
