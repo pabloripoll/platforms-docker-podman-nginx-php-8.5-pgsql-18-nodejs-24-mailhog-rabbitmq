@@ -1,6 +1,13 @@
 ## Sources to build the container
-FROM php:8.5-fpm-bookworm-slim
+FROM debian:trixie
 
+# Force root privileges for the initial setup steps
+USER root
+
+# Tell debconf to run in non-interactive mode
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Environment variables
 ARG UID
 ARG GID
 ENV UID=${UID}
@@ -10,7 +17,8 @@ ARG GROUP
 ENV USER=${USER}
 ENV GROUP=${GROUP}
 
-ENV DEBIAN_FRONTEND=noninteractive
+# Make sure the repository information is up to date and apply security updates
+RUN apt update && apt -y dist-upgrade
 
 ## Setup container custom user and group
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -18,11 +26,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     sudo \
     && rm -rf /var/lib/apt/lists/*
 
-RUN groupadd -g ${GID} ${GROUP} \
-    && useradd -m -u ${UID} -g ${GROUP} -s /bin/bash ${USER} \
+# Force bash as the absolute default shell for your custom user context
+ENV SHELL=/bin/bash
+
+# Create user and group (Safely handling already existing UIDs/GIDs)
+RUN if getent group ${GID} >/dev/null; then \
+        # If GID exists, rename it to your custom group name
+        EXISTING_GROUP=$(getent group ${GID} | cut -d: -f1); \
+        groupmod -n ${GROUP} ${EXISTING_GROUP}; \
+    else \
+        groupadd -g ${GID} ${GROUP}; \
+    fi \
+    && if getent passwd ${UID} >/dev/null; then \
+        # If UID exists, rename it and assign it to the target group
+        EXISTING_USER=$(getent passwd ${UID} | cut -d: -f1); \
+        usermod -l ${USER} -g ${GROUP} -d /home/${USER} -m -s /bin/bash ${EXISTING_USER}; \
+    else \
+        useradd -m -u ${UID} -g ${GROUP} -s /bin/bash ${USER}; \
+    fi \
     && echo "${USER} ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
-## OS packages required
+## OS packages required (Added locales here to fix localedef)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     systemd \
     curl \
@@ -30,116 +54,74 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     openssl \
     ca-certificates \
     nginx \
-    ## OS extras
-    make \
-    git \
-    nano \
-    #zip \
-    #unzip \
-    #ffmpeg \
-    ## Process Control System
     supervisor \
-    ## Cron
     cron \
+    locales \
     && rm -rf /var/lib/apt/lists/*
 
-## Build dependencies for PHP extensions
+# Set locale (fix locale warnings)
+RUN localedef -c -i en_US -f UTF-8 en_US.UTF-8 || true; \
+    echo "Etc/UTC" > /etc/timezone
+
+# Apply the clean terminal prompt system-wide for all users
+RUN echo 'export PS1="\w\$ "' >> /etc/bash.bashrc
+
+# Ondřej Surý PPA repository setup - Download the official signing key and append the Sury PHP source list for Debian Trixie
+RUN curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb \
+    && dpkg -i /tmp/debsuryorg-archive-keyring.deb \
+    && echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ trixie main" > /etc/apt/sources.list.d/php.list \
+    && rm -f /tmp/debsuryorg-archive-keyring.deb
+
+## Install PHP 8.5 package array directly from the updated repository index
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    $PHPIZE_DEPS \
-    libzip-dev \
-    libfreetype6-dev \
-    libicu-dev \
-    #libmcrypt-dev \
-    libjpeg62-turbo-dev \
-    libpng-dev \
-    libxslt1-dev \
-    patch \
-    openssh-client \
-    libxml2-dev \
-    libcurl4-openssl-dev \
-    libonig-dev \
-    libssl-dev \
-    ## SQLite
-    libsqlite3-dev \
-    ## Mysql - Mariadb
-    #default-libmysqlclient-dev \
-    ## Postgre
-    libpq-dev \
-    ## MongoDB (for PECL extension)
-    #pkg-config \
-    #libssl-dev \
-    ## RabbitMQ / AMQP
-    #librabbitmq-dev \
+    php8.5-cli \
+    php8.5-fpm \
+    php8.5-common \
+    php8.5-xml \
+    php8.5-curl \
+    php8.5-gd \
+    php8.5-imagick \
+    php8.5-imap \
+    php8.5-mbstring \
+    php8.5-bcmath \
+    php8.5-soap \
+    php8.5-intl \
+    php8.5-bz2 \
+    php8.5-zip \
+    php8.5-gmp \
+    php8.5-ldap \
+    php8.5-apcu \
+    php8.5-xsl \
+    ## Databases
+    php8.5-sqlite3 \
+    # Mysql / MariaDB
+    #php8.5-mysql \
+    # PostgreSQL
+    php8.5-pgsql \
+    # ODBC
+    #php8.5-odbc \
+    # RabbitMQ / AMQP
+    php8.5-amqp \
+    # Redis
+    #php8.5-redis \
+    # MongoDB
+    #php8.5-mongodb \
+    # Process Control / pcntl (Built-in by default inside php8.5-cli; no package needed)
+    # Clear cache
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
-
-## Configure and install PHP GD extension
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg
-
-## PHP required extensions from Docker
-RUN docker-php-ext-install -j$(nproc) \
-    pdo \
-    ## SQLite
-    pdo_sqlite \
-    ## Mysql - Mariadb
-    #pdo_mysql \
-    #mysqli \
-    ## Postgre
-    pdo_pgsql \
-    pgsql \
-    ## Other extensions
-    zip \
-    bcmath \
-    intl \
-    gd \
-    soap \
-    xsl \
-    sockets \
-    ## Process Control (jobs)
-    pcntl \
-    opcache
-
-## Install amqp via PECL for clients that use the native ext-amqp like RabbitMQ
-#RUN apt-get update && apt-get install -y --no-install-recommends librabbitmq-dev \
-#    && rm -rf /var/lib/apt/lists/* \
-#    && pecl install amqp \
-#    && docker-php-ext-enable amqp \
-#    && php -m | grep -i amqp
-
-## Install MongoDB extension from PECL
-#RUN pecl install mongodb-2.1.0 \
-#    && docker-php-ext-enable mongodb
-
-## Install Redis extension from PECL
-#RUN pecl install redis \
-#    && docker-php-ext-enable redis
-
-## Install XDebug from PECL
-#RUN pecl install xdebug \
-#    && docker-php-ext-enable xdebug
-
-## Clean up build dependencies to reduce image size
-RUN apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
-    $PHPIZE_DEPS \
-    libzip-dev \
-    libfreetype6-dev \
-    libicu-dev \
-    libjpeg62-turbo-dev \
-    libpng-dev \
-    libxslt1-dev \
-    libxml2-dev \
-    libcurl4-openssl-dev \
-    libonig-dev \
-    libsqlite3-dev \
-    libpq-dev
 
 ## Configure NGINX and remove created its default html directory
 COPY config/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY config/nginx/conf.d /etc/nginx/conf.d/
 RUN rm -rf /var/www/html
 
-## Configure PHP-FPM
-COPY config/php/conf.d/fpm-pool.conf /usr/local/etc/php-fpm.d/www.conf
-COPY config/php/conf.d/php.ini /usr/local/etc/php/conf.d/custom.ini
+## Configure PHP-FPM to target native Debian FPM directory locations
+COPY config/php/conf.d/fpm-pool.conf /etc/php/8.5/fpm/pool.d/www.conf
+COPY config/php/conf.d/php.ini /etc/php/8.5/fpm/conf.d/99-custom.ini
+
+## Create system path shortcut mapping for Supervisor
+RUN ln -s /usr/sbin/php-fpm8.5 /usr/sbin/php-fpm85
 
 ## Configure Supervisor
 COPY config/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
@@ -171,7 +153,7 @@ RUN chown -R ${USER}:${GROUP} /var/www /run /var/lib/nginx /var/log/nginx
 ## Switch to use a non-root user from here on
 USER ${USER}
 
-## Expose as many ports as required - NGINX: 80 / Xdebug: 9003
+## Expose as many ports as required - NGINX: 80 / XDebug: 9003
 EXPOSE 80
 
 ## Let supervisord start nginx & php-fpm

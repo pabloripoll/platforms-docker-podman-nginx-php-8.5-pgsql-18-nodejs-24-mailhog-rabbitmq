@@ -116,7 +116,7 @@ info: ## shows container information
 	fi
 
 ssh: ## enters the container shell
-	$(ENGINE_COMMAND) exec -it $(ENGINE_CAAS) sh
+	$(ENGINE_COMMAND) exec -it $(ENGINE_CAAS) bash
 
 up: ## starts and recreates containers if compose config or image changed, runnning in detached mode
 	cd container && $(ENGINE_COMPOSE) -f docker-compose.yml -f docker-compose.public.yml up -d

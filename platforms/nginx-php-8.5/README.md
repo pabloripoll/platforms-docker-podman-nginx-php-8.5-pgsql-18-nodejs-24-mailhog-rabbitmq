@@ -22,7 +22,7 @@
 
 Content:
 - Linux Alpine 3.24
-- Linux Debian 12 Slim *(Optional Dockerfile)*
+- Linux Debian Trixie *(as optional Dockerfile)*
 - PHP FPM 8.5
 - PHP Composer
 <br><br>
@@ -139,7 +139,7 @@ You might be using this repository with different databases connection. Copy fro
 
 - `./container/Dockerfile.Alpine` -> `./container/Dockerfile`
 
-Optionally, the platform directory could come with a Dockerfile with Debian version in case of AI preference usage.
+Optionally, the platform directory could come with a Dockerfile with Debian (`./container/Dockerfile.Debian`) version in case of preference.
 
 ### NGINX
 
@@ -192,6 +192,19 @@ $ cp -vn conf.d-sample/nginx.conf conf.d-sample/php-fpm.conf conf.d/
 ```
 
 This approach lets developers run additional worker processes locally without changing the shared platform settings. If you need to update Nginx, PHP, or supervisord configurations on a running container, there are Makefile recipes in `./platform/nginx-php-8.5/Makefile` that can apply changes *(reload or update services)* without destroying and rebuilding the container. Check the Makefile for available targets and usage by executing `$ make help` in its directory.
+
+### Notes for Debian Dockerfile:
+
+- You can let Supervisor run the PHP-FPM service as `command=php-fpm85 -F` because a custom symlink was created during the build process; otherwise, the absolute path must be explicitly defined as `command=/usr/sbin/php-fpm8.5 -F`.
+
+- Sockets *(Built-in by default inside php8.5-common; no package needed)*.
+
+- Process Control *(Built-in by default inside php8.5-cli; no package needed)*.
+- The **`php8.5`** root package is not in use because it is a generic meta-package that forces the installation of the Apache2 web server by default, which conflicts with our custom Nginx reverse proxy configuration over port 80.
+
+- The **`php8.5-opcache`** package is not in use because the Opcache extension is already compiled directly into the core PHP runtime architecture within the `php8.5-common` infrastructure layer.
+
+- The **`php8.5-dev`** package is not in use because all required runtime extensions (such as Redis, MongoDB, and Imagick) are loaded natively via pre-compiled APT packages rather than being compiled on-the-fly through PECL, allowing us to safely strip out heavy compiler dependencies (`gcc`, `make`) to minimize final image size.
 <br><br>
 
 
@@ -203,7 +216,7 @@ $ make help
 Usage: $ make [target]
 Targets:
 $ make help                           shows this Makefile help message
-$ make port-check                     shows this project port availability on local machine
+$ make hostcheck                      shows this project port availability on local machine
 $ make env-set                        sets container .env file
 $ make info                           shows container information
 $ make ssh                            enters the container shell
