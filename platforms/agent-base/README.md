@@ -8,6 +8,7 @@
 - [Features](#features)
 - [Configuration](#configuration)
 - [Management](#management)
+- [Information](#information)
 <br>
 
 ## <a id="features"></a>Features
@@ -41,7 +42,7 @@ This repository is intended for **research and testing purposes only**. It is no
 
 To maintain security best practices, we recommend never adding `Dockerfile` to your `.gitignore`. This approach helps prevent:
 
-- **Unauthorized package injection**: Malicious or unvetted packages could be added to the Dockerfile without detection during $ git status checks
+- **Unauthorized package injection**: Malicious or unvetted packages could be added to the `Dockerfile` without detection during $`git status checks`
 
 - **Supply chain risks**: Dependencies introduced without team visibility or approval
 
@@ -51,13 +52,13 @@ To maintain security best practices, we recommend never adding `Dockerfile` to y
 
 Before using containers from this repository in any production environment:
 
-- **Security audit** all Dockerfile configurations
+- **Security audit** all `Dockerfile` configurations
 
 - **Review all dependencies** and base images
 
 - **Implement image scanning** in your CI/CD pipeline
 
-- **Establish approval workflows** for Dockerfile changes
+- **Establish approval workflows** for `Dockerfile` changes
 
 - **Document** any modifications made for your specific use case
 <br><br>
@@ -67,9 +68,9 @@ Before using containers from this repository in any production environment:
 
 ### Dockerfile
 
-Default configuration does not come with a Dockerfile and this is intentionally as you may prefer to add Debian packages or add another preferable AI Tool.
+Default configuration does not come with a `Dockerfile` and this is intentionally as you may prefer to add Debian packages or add another preferable AI Tool.
 
-Copy `./container/Dockerfile.Agents` as `./container/Dockerfile` before start up the container. But alway read all the documentation before starting.
+Whether you use `./agent-base` or a copy of it *(such as `./agent-api`)*, copy its `./container/Dockerfile.Agents` to `./container/Dockerfile` before starting up the container. In any case, you should read all the documentation before starting.
 
 ### Environment
 
@@ -98,7 +99,7 @@ COMPOSE_PYTHON_REQUIRED=false                       # <- flag to install python 
 
 Although the project aims to keep platform settings consistent across machines, some runtime requirements can differ between environments *(for example: memory limits or which supervisord services should be active)*.
 
-> Note: take into account that to can have a different **agent-assistance** and you will need to modify some container configurations constant variables.
+> Note: take into account that use a different **agent-assistance** and you will need to modify some container configurations constant variables.
 <br><br>
 
 ### Service Volume Mapping & Multi-Engine Behavior
@@ -168,6 +169,59 @@ You can choose between options A or B management
 
 ## <a id="management"></a>Management
 
+### Services
+
+`services/api-rest` and `services/api-rest-ai` are empty in this repository. After installing the boilerplate, the developer clones one repository into each:
+
+- `services/api-rest`: the business API code *(e.g. Python FastAPI, Go Fiber, Java Springboot, PHP Symfony/Laravel)*.
+- `services/api-rest-ai`: AI agent instructions about the core business *(its e.g. `CLAUDE.md` is loaded by the agent at startup)*.
+
+They are independent repositories with their own remotes *(not submodules, not tracked by this boilerplate)* and are never nested inside each other. A clone needs an empty directory, so nothing may be committed inside them in this repository. `make up` warns about directories that have no repository yet. The contents of `services/api-rest` do not matter at the moment.
+
+### AI agent platform
+
+- **Image:** Debian bookworm with Claude Code (official native installer) and general tooling (git, ripgrep, jq, curl, make). Claude Code auto-updates are disabled; rebuild with `make up` to update.
+
+- **No language stacks:** the Dockerfile must not install stack packages (e.g. PHP, Java, Go, Node). The only exception is Python, which is optional (`WITH_PYTHON`, default `true`) and used to develop AI instructions. Project stacks run in their own platforms.
+
+- **User:** runs as the non-root user `claude`, whose UID/GID match the host user (the Makefile passes `id -u`/`id -g` unless set in `.env`), so files written to `services/` stay owned by the host user.
+
+- **Lifecycle:** the container idles (`sleep infinity`); `make ssh` starts a Claude session with `docker compose exec ai-agent claude --add-dir ../api-rest $(CLAUDE_ARGS)`, and `make shell` opens bash.
+
+- **Mounts:** `services/api-rest-ai` -> `~/agent-context` and `services/api-rest` -> `~/project-business`, both read/write. They are siblings, as on the host, so relative paths such as `../api-rest` mean the same inside and outside the container.
+
+- **Instructions:** E.g., Claude starts in `~/agent-context`, so `services/api-rest-ai/CLAUDE.md` is loaded as the project instructions. `~/project-business` is added with `--add-dir`; `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` *(set in the Dockerfile)* makes Claude also load a `CLAUDE.md` from the `services/api-rest` repository if it has one.
+
+- **State:** `CLAUDE_CONFIG_DIR` points to `/home/${USER}/.claude`, kept in the `claude-config` named volume, so the login and settings survive `make down`.
+
+- **Configuration:** `container/.env` (created from `.env.example` by `make up`). It is loaded into the container with `env_file`, so a commented-out variable stays unset. Variables: `PROJECT_CAAS`, `USER_UID`, `USER_GID`, `WITH_PYTHON`, `ANTHROPIC_API_KEY` *(optional; otherwise use `/login`)*, `CLAUDE_ARGS`, `GIT_USER_NAME`, `GIT_USER_EMAIL`.
+
+- **Naming:** the compose project, image and volume are prefixed with `PROJECT_CAAS`, so several projects built from this boilerplate can run on the same machine.
+
+### Resources
+
+The model runs on Anthropic's servers; the container only runs the Claude Code client and the commands it calls (searches, git, file edits, Python scripts), so its needs are modest.
+
+- **Idle:** negligible (measured ~0.01% CPU, under 1 MB memory: only `sleep` runs). Image size is about 860 MB with Python.
+- **Active session (typical, not measured here):** one Claude Code session uses about 200–500 MB of memory, approaching 1 GB with long sessions, large repositories or parallel subagents; Python scripts and `pip install` add their own usage. CPU is mostly idle while waiting for the model, with short bursts during code searches (ripgrep uses every core available), git operations on large repositories, or Python.
+
+| Profile       | CPU   | Memory    |
+|---------------|-------|-----------|
+| Minimum       | 1     | 1 GB      |
+| Recommended   | 2     | 2 GB      |
+| Heavy use (*) | 4     | 4 GB      |
+
+(*) = Large repositories, several sessions, heavy Python
+
+No limits are set yet, so the container can use all host CPU and memory. If limits are added, make them configurable in `container/.env` (e.g. `AGENT_CPUS`, `AGENT_MEMORY`, defaulting to the recommended profile). If the agent exceeds the memory limit, Docker kills the process.
+
+## Networking
+
+The agent should eventually call the running API over a shared Docker network *(e.g. to run tests over HTTP)*. This is not needed at this stage.
+<br><br>
+
+## <a id="information"></a>Information
+
 ### Feature Comparison: Assistant vs. Agent Modes
 
 - **AI Assistant** *(Website / App version)*: Waits for you to type, suggests the next line of code, or answers a question in a chat box. You do the copying, pasting, and terminal running.
@@ -203,9 +257,7 @@ You can choose between options A or B management
 | Cursor                  | Tab Autocomplete & Inline Chat (Cmd+K) | Agent Mode / Composer (Multi-file edits & terminal control) | Hybrid (Both)  |
 | GitHub Copilot          | Ghost Text & Sidebar Chat              | Copilot Workspace & VS Code Agent Mode                      | Hybrid (Both)  |
 | Gemini (IDX/Cloud Code) | Code Generation & Q&A Chatbot          | Google Workspace Automation & Workflow Orchestration        | Hybrid (Both)  |
-
 <br>
-
 
 <!-- FOOTER -->
 <br>
